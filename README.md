@@ -1,4 +1,4 @@
-# link-cs
+<h1 align="center"><img src="docs/title.png" alt="link-cs" width="281"></h1>
 
 link-cs implements the **rewrite-bridge passthrough link protocol v1** (contract revision 8) for **C#/.NET and Unity mod developers**, enabling a game to act as a host or guest alongside other games. The protocol is defined by `docs/CONTRACT.md` in the
 rewrite-bridge repository; this library is one implementation of it, next to the Rust crate,
