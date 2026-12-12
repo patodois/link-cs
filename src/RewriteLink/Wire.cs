@@ -49,8 +49,28 @@ namespace Patodois.RewriteLink
         public const int MaxEntities = 1024;
         public const int MinHeartbeatMs = 10;
         public const int MaxHeartbeatMs = 10000;
-        /// <summary>Collision datagrams one <see cref="Link.Poll()"/> sends at most (CONTRACT.md 9.5).</summary>
+        /// <summary>Collision datagrams one <see cref="Link.Poll()"/> sends at most, whatever the receive buffer (CONTRACT.md 9.5). The burst a link
+        /// really uses is <see cref="CollisionBurst"/> of its own socket's buffer, never more than this; see <see cref="Link.CollisionBurst"/>.</summary>
         public const int CollisionPerPoll = 32;
+        /// <summary>Revision 9 (CONTRACT.md 9.5): the bytes of receive buffer a sender counts for each collision datagram of a burst, a third of the
+        /// buffer at 16384 bytes a datagram, which is what Linux charges a full chunk on loopback.</summary>
+        public const int CollisionBufferPerDatagram = 3 * 16384;
+        /// <summary>Revision 9 (CONTRACT.md 9.5): the burst of a sender that cannot read the receive buffer it was granted.</summary>
+        public const int CollisionBurstUnknown = 8;
+
+        /// <summary>
+        /// Revision 9 (CONTRACT.md 9.5): the collision datagrams one poll sends at most, given the receive buffer the system reports for this side's own
+        /// UDP socket after the request for <see cref="RecvBufferBytes"/>; 0 or less means it could not be read. The peer is on the same machine and asks
+        /// for the same buffer, so this is the buffer its datagrams arrive in: <c>granted / 49152</c>, at least 1, at most <see cref="CollisionPerPoll"/>;
+        /// <see cref="CollisionBurstUnknown"/> without a value. A stock Linux caps the buffer at net.core.rmem_max (212992), reports twice that, and gets 8;
+        /// macOS and Windows grant the 4 MiB and get 32.
+        /// </summary>
+        public static int CollisionBurst(long granted)
+        {
+            if (granted <= 0) return CollisionBurstUnknown;
+            long fit = granted / CollisionBufferPerDatagram;
+            return fit < 1 ? 1 : fit > CollisionPerPoll ? CollisionPerPoll : (int)fit;
+        }
         /// <summary>The UDP receive buffer a receiver asks for (CONTRACT.md 2); the OS may grant less.</summary>
         public const int RecvBufferBytes = 4 << 20;
 

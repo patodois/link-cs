@@ -1,7 +1,7 @@
 {
   "format": "rbl-link-vectors/1",
   "kind": "sessions",
-  "contract": "v1 revision 8",
+  "contract": "v1 revision 9",
   "cases": [
     {"id":"sess.host.handshake.reply","section":"6","role_under_test":"host","basis":"MUST","note":"the reply carries the chosen version, a nonzero session and the host's own udp_port and heartbeat_ms in 10 ..= 10000","steps":[{"op":"connect"},{"op":"send_line","text":"{\"type\":\"hello\",\"role\":\"guest\",\"game\":\"vector peer\",\"protocol\":1,\"min_protocol\":1,\"udp_port\":${peer_udp_port},\"heartbeat_ms\":250,\"timeout_ms\":2000}\n"},{"op":"expect_line","match":{"type":"hello","role":"host","protocol":1,"min_protocol":1,"udp_port":"$u16nz","heartbeat_ms":"$hb","timeout_ms":"$int","session":"$u32nz","game":"$string"},"capture":{"session":"session","ut_udp_port":"udp_port"}},{"op":"expect_event","event":"connected","match":{"role":"guest","protocol":1}},{"op":"expect_no_line","ms":200}]},
     {"id":"sess.host.handshake.heartbeat_10_accepted","section":"8","role_under_test":"host","basis":"MUST","steps":[{"op":"connect"},{"op":"send_line","text":"{\"type\":\"hello\",\"role\":\"guest\",\"game\":\"vector peer\",\"protocol\":1,\"min_protocol\":1,\"udp_port\":${peer_udp_port},\"heartbeat_ms\":10,\"timeout_ms\":2000}\n"},{"op":"expect_line","match":{"type":"hello","role":"host","protocol":1,"min_protocol":1,"udp_port":"$u16nz","heartbeat_ms":"$hb","timeout_ms":"$int","session":"$u32nz","game":"$string"}},{"op":"expect_event","event":"connected"}]},

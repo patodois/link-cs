@@ -198,3 +198,11 @@ and `ctl.bad.number_*` (numbers), `dg.pose.one_*` (records the session vectors s
 
 No vector of revision 7 changed: regenerating them gave the same bytes, and only the `contract` label of each file
 (`v1 revision 8`) and `SHA256SUMS` differ.
+
+## Revision 9: collision pacing
+
+Revision 9 (contract sections 2 and 9.5) changes only how many collision datagrams a sender puts on the wire per
+poll, from the receive buffer its own socket was granted. No vector covers it: a raw peer cannot tell one poll of
+the implementation from the next, and the buffer depends on the machine. Each implementation tests it in its own
+suite: a snapshot of 400 chunks completes over loopback, and the burst of one poll is the one the rule gives for the
+socket's buffer. No vector changed: only the `contract` label of each file (`v1 revision 9`) and `SHA256SUMS` differ.

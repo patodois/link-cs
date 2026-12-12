@@ -1,6 +1,6 @@
 <h1 align="center"><img src="docs/title.png" alt="link-cs" width="281"></h1>
 
-link-cs implements the **rewrite-bridge passthrough link protocol v1** (contract revision 8) for **C#/.NET and Unity mod developers**, enabling a game to act as a host or guest alongside other games. The protocol is defined by `docs/CONTRACT.md` in the
+link-cs implements the **rewrite-bridge passthrough link protocol v1** (contract revision 9) for **C#/.NET and Unity mod developers**, enabling a game to act as a host or guest alongside other games. The protocol is defined by `docs/CONTRACT.md` in the
 rewrite-bridge repository; this library is one implementation of it, next to the Rust crate,
 [link-java](https://github.com/patodois/link-java) and [link-c](https://github.com/patodois/link-c), and they talk to
 each other (see "Interop"). The API has the shape of link-java's `Link`.
@@ -87,11 +87,11 @@ guest.Close();
 | | |
 |---|---|
 | `Link.Host(cfg)`, `Link.Guest(cfg)` | Create one side. `LinkConfig` has `Game`, `ControlPort` (47800), `UdpPort`, `HeartbeatMs` (250, clamped to 10..10000), `TimeoutMs` (2000), `ReconnectMs`, `MaxCollisionTriangles`, and, from revision 6, `Token` and `EndpointFile` (below). |
-| `Poll()`, `Poll(List<LinkEvent>)` | **Never blocks.** Handshake, reads both channels, heartbeats, at most 32 collision chunks, the watchdog. The second form appends to your list, so a frame loop allocates no list. |
+| `Poll()`, `Poll(List<LinkEvent>)` | **Never blocks.** Handshake, reads both channels, heartbeats, at most `CollisionBurst` collision chunks (32, 8 on a stock Linux; revision 9, below), the watchdog. The second form appends to your list, so a frame loop allocates no list. |
 | `SendCamera`, `SendPoses`, `SendCollision`, `SendFrame` | State datagrams. `SendCollision` takes 9 floats per triangle, copies them and queues the chunks (paced; a newer snapshot replaces the queued one); more than `Wire.MaxCollisionChunks` (4096) chunks, 925696 triangles, throws `ArgumentException` before anything is copied. `SendCamera` returns the `seq` a guest quotes in `FrameReady.CameraSeq`. |
 | `Spawn`, `Despawn`, `SetFocus`, `AnnounceFrames` | Control messages. |
 | `Disconnect(reason)`, `Close()` / `Dispose()` | `bye`, half-close, drain (CONTRACT 6.1). `Disconnect` ends the session and does not block; a guest then connects again by itself after `ReconnectMs`, and a host takes the next guest, so to stay disconnected call `Close`. `Close` may block for up to about 250 ms. |
-| `IsConnected`, `Peer`, `Focus`, `ControlPort`, `UdpPort`, `Malformed`, `Stale`, `Foreign`, `UnknownEntity`, `SpawnIgnored`, `PoseTimeRaised`, `SendDropped`, `DatagramsSent/Received`, `LinesSent/Received` | State and statistics. `UdpPort` is the port of the current or next session: with `UdpPort` 0 configured it changes from one session to the next (revision 8). |
+| `IsConnected`, `Peer`, `Focus`, `ControlPort`, `UdpPort`, `Malformed`, `Stale`, `Foreign`, `UnknownEntity`, `SpawnIgnored`, `PoseTimeRaised`, `SendDropped`, `DatagramsSent/Received`, `LinesSent/Received`, `CollisionBurst` | State and statistics. `UdpPort` is the port of the current or next session: with `UdpPort` 0 configured it changes from one session to the next (revision 8). |
 | `Tokens.Generate()` / `Link.GenerateToken()`, `Tokens.Equal(byte[], byte[])` | Revision 6: a new token (32 bytes of the OS CSPRNG as 64 lowercase hex digits), and the contract's constant-time comparison. |
 | `Endpoint.Write(path, controlPort, token)`, `Endpoint.Read(path)` (an `EndpointInfo` with `ControlPort` and `Token`), `Endpoint.Delete(path)` | Revision 6: the endpoint file as a launcher or a test would use it. `Write` and `Read` throw `EndpointException` (the message never contains the token or the file's contents). |
 | `PixelFile.Writer`, `PixelFile.Reader` | The pixel file with the seqlock, colour and the optional linear depth plane. Read a `Frame` datagram with `reader.ReadLatest(frameReady, wantDepth)`, which checks its width and height against the file and the slot header. |
@@ -105,6 +105,15 @@ line and its `bye` arrived together), so the session may already be over when yo
 `IsConnected` is true, as the samples above do. A value the contract forbids throws `WireException`, and so do a required
 string that is null (`Spawn` without a provider, a `Bye` without a reason), `Wire.Decode` with a length outside its buffer and
 `Wire.Chunks` with a negative count or fewer floats than the count needs.
+
+## Contract revision 9
+
+Revision 9 (section 9.5) sizes the collision burst to the receive buffer: a `Poll` sends at most `Wire.CollisionBurst(granted)` collision
+datagrams, `granted / 49152` from 1 to 32, where `granted` is the `ReceiveBufferSize` the system reports for the link's own UDP socket after the
+request for 4 MiB (8 if it cannot be read). `Link.CollisionBurst` is the link's value, recomputed when a new session opens a new socket. A stock
+Linux grants 425984 (`net.core.rmem_max` 212992, reported twice), so the burst is 8 there; macOS and Windows grant the 4 MiB and keep 32. Before,
+the library divided by 12000 and kept 32 on a stock Linux, where 26 full chunks fill the buffer, so a 400-chunk snapshot never completed (the two
+"review M2" tests failed there). Nothing on the wire changed.
 
 ## Contract revision 8
 
@@ -202,8 +211,8 @@ Revision 5 keeps wire compatibility with revision 4 (protocol v1) and only makes
 
 Revision 4, all of it implemented, each rule with a test that fails without it:
 
-- paced collision, at most 32 chunks per `Poll` (fewer if the OS granted a small receive buffer: Linux keeps at most
-  `net.core.rmem_max`), a newer snapshot replaces queued chunks; a 4 MiB UDP receive buffer is requested;
+- paced collision, at most 32 chunks per `Poll` (revision 9: fewer if the OS granted a small receive buffer, 8 on a stock
+  Linux), a newer snapshot replaces queued chunks; a 4 MiB UDP receive buffer is requested;
 - a new `frame_channel` requires a new pixel reader and cleared cached pixels; datagrams are accepted only from `127.0.0.1:<peer port>`;
 - poses only for spawned entities, at most 1024 live ones (`UnknownEntity`, `SpawnIgnored`); revision 8 adds the pose order above;
 - `heartbeat_ms` 10 to 10000: out of range in a `hello` is a handshake error, in your own config it is clamped;

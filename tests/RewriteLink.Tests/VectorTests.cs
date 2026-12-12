@@ -31,7 +31,7 @@ namespace Patodois.RewriteLink.Tests
         /// the vectors: run scripts/sync-link-vectors.sh REPO_DIR in the rewrite-bridge repository (it copies the directory and prints
         /// "VECTORS_DIGEST = ..."), paste that value here, then run the tests and sort out the new or changed vectors.
         /// </summary>
-        private const string VectorsDigest = "89fc38b3aaf18e095cc14e12bc8f008d3d54d0087bca48b202b81ebe5871f24f";
+        private const string VectorsDigest = "fbc0e8eb18d438475c256d88c3e2d56dee9f8cc202abe6006e47e4c99a0b7a39";
 
         /// <summary>Vectors this library fails, id -> why. Empty when it passes them all.</summary>
         private static readonly Dictionary<string, string> KnownDisagreements = new Dictionary<string, string>

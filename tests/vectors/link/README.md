@@ -1,6 +1,6 @@
 # Link protocol test vectors
 
-Test vectors for the passthrough link protocol of `docs/CONTRACT.md` (protocol v1, revision 8). Every
+Test vectors for the passthrough link protocol of `docs/CONTRACT.md` (protocol v1, revision 9). Every
 implementation of the link (Rust in this repository, `link-java`, `link-c`, `link-cs`) reads these files in its
 own test suite and must agree with all of them. They are derived from the contract alone: `gen.py` writes them
 with an encoder of its own (standard library only), so no implementation's bug can have leaked into them. Where

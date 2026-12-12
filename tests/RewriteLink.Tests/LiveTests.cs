@@ -336,6 +336,18 @@ namespace Patodois.RewriteLink.Tests
                 }
             });
 
+            Test("revision 9: the collision burst follows the granted receive buffer", () =>
+            {
+                Eq(Wire.CollisionBurst(0), 8, "unknown");
+                Eq(Wire.CollisionBurst(1), 1, "tiny");
+                Eq(Wire.CollisionBurst(49152), 1, "one third");
+                Eq(Wire.CollisionBurst(212992), 4, "stock Linux without the request");
+                Eq(Wire.CollisionBurst(425984), 8, "stock Linux with it");
+                Eq(Wire.CollisionBurst(4 << 20), 32, "macOS and Windows");
+                Eq(Wire.CollisionBurst(32L * 49152 - 1), 31, "just under 32");
+                Eq(Wire.CollisionBurst(long.MaxValue), 32, "huge");
+            });
+
             Test("review M2: collision chunks are paced and a newer snapshot replaces queued ones", () =>
             {
                 using (var p = new Pair())
@@ -348,7 +360,10 @@ namespace Patodois.RewriteLink.Tests
                     Eq(p.Host.DatagramsSent, before, "queued, nothing on the wire yet");
                     p.Host.Poll(p.HE);
                     long sent = p.Host.DatagramsSent - before;
-                    Check(sent >= 1 && sent <= 33, "one poll put " + sent + " datagrams on the wire");
+                    int burst = p.Host.CollisionBurst;
+                    Check(burst >= 1 && burst <= Wire.CollisionPerPoll, "burst " + burst);
+                    // the burst of chunks, and possibly a heartbeat that fell due in the same poll
+                    Check(sent >= burst && sent <= burst + 1, "one poll put " + sent + " datagrams on the wire, burst " + burst);
                     // a second snapshot while the first still waits: the first's chunks are dropped
                     long before2 = p.Host.DatagramsSent;
                     uint q2 = p.Host.SendCollision(new float[] { 1, 1, 1 }, 8f, big, 2 * Wire.MaxTriangles);

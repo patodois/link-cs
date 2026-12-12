@@ -263,7 +263,7 @@ namespace Patodois.RewriteLink
         private readonly int _cfgUdpPort;
         private readonly int _controlPort;
         private readonly Stopwatch _clock = Stopwatch.StartNew();
-        private readonly int _collisionBurst;
+        private int _collisionBurst;
         private readonly byte[] _rx = new byte[2 * Wire.MaxDatagram];
         private readonly byte[] _tx = new byte[Wire.MaxDatagram];
         private EndPoint _from = new IPEndPoint(IPAddress.Any, 0);
@@ -367,12 +367,7 @@ namespace Patodois.RewriteLink
             _listener = l;
             _udpPort = ((IPEndPoint)u.LocalEndPoint).Port;
             _controlPort = l != null ? ((IPEndPoint)l.LocalEndPoint).Port : cfg.ControlPort;
-            // The peer is on this machine and asked for the same buffer, so what this socket was granted is what its buffer will be.
-            // Linux caps the request at net.core.rmem_max and reports twice what it keeps; an 8 KiB datagram costs about 12 KB of
-            // that. The contract says "at most 32", so fewer is allowed: never burst more than the buffer holds.
-            int burst = Wire.CollisionPerPoll;
-            try { burst = Math.Max(8, Math.Min(burst, u.ReceiveBufferSize / 12000)); } catch (SocketException) { }
-            _collisionBurst = burst;
+            _collisionBurst = BurstOf(u);
             if (role == Role.Host)
             {
                 // The token and the endpoint file come last, once the control port is bound: a host that failed to bind writes no file, so a guest
@@ -452,6 +447,13 @@ namespace Patodois.RewriteLink
         /// to the next: the socket of a session is replaced by a new one when the session ends (CONTRACT.md 2, revision 8).
         /// </summary>
         public int UdpPort { get { lock (_gate) { return _udpPort; } } }
+
+        /// <summary>
+        /// Revision 9 (CONTRACT.md 9.5): the collision datagrams one <see cref="Poll()"/> sends at most. At most <see cref="Wire.CollisionPerPoll"/>, fewer
+        /// where the system granted this side's UDP socket a small receive buffer, as a stock Linux does (8 there); see <see cref="Wire.CollisionBurst"/>.
+        /// It can change when a new session opens a new socket.
+        /// </summary>
+        public int CollisionBurst { get { lock (_gate) { return _collisionBurst; } } }
         /// <summary>True while there is a session to send on: false from a failed control write until the next <see cref="Poll()"/> ends the session.</summary>
         public bool IsConnected { get { lock (_gate) { return CanSend; } } }
         /// <summary>The peer of the current session, or null.</summary>
@@ -926,6 +928,19 @@ namespace Patodois.RewriteLink
             _udp = fresh;
             _udpPort = ((IPEndPoint)fresh.LocalEndPoint).Port;
             _udpConnected = false;
+            _collisionBurst = BurstOf(fresh);
+        }
+
+        /// <summary>
+        /// Revision 9 (CONTRACT.md 9.5): the collision burst of a socket, from the receive buffer the system reports for it. The peer is on this machine
+        /// and asked for the same buffer, so what this socket was granted is what the peer's datagrams arrive in. Linux caps the request at
+        /// net.core.rmem_max and reports twice what it keeps; a full 8 KiB chunk costs about 16.5 KB of that on loopback.
+        /// </summary>
+        private static int BurstOf(Socket u)
+        {
+            try { return Wire.CollisionBurst(u.ReceiveBufferSize); }
+            catch (SocketException) { return Wire.CollisionBurst(0); }
+            catch (ObjectDisposedException) { return Wire.CollisionBurst(0); }
         }
 
         private static void CloseQuietly(Socket s)
@@ -1217,7 +1232,7 @@ namespace Patodois.RewriteLink
 
         /// <summary>
         /// Queues a collision snapshot in as many chunks as it needs and returns its query number. The chunks go out
-        /// <see cref="Wire.CollisionPerPoll"/> per <see cref="Poll()"/>, so a big snapshot never overflows the receiver's socket buffer; a snapshot
+        /// <see cref="CollisionBurst"/> per <see cref="Poll()"/>, so a big snapshot never overflows the receiver's socket buffer; a snapshot
         /// queued while an older one still has chunks waiting replaces them (the receiver would discard the old query anyway). The triangles are copied.
         /// A snapshot of more than <see cref="Wire.MaxCollisionChunks"/> chunks (more than 925696 triangles) is refused with an <see cref="ArgumentException"/>, before
         /// anything is copied; the caller keeps the triangles nearest to <paramref name="center"/> and sends those.
@@ -1240,7 +1255,7 @@ namespace Patodois.RewriteLink
             }
         }
 
-        /// <summary>Sends up to the burst of queued collision chunks (32, fewer if the OS granted a small receive buffer).</summary>
+        /// <summary>Sends up to <see cref="CollisionBurst"/> queued collision chunks (32, fewer if the OS granted a small receive buffer).</summary>
         private void PumpCollision()
         {
             // Chunks are queued only while the session is live, and ending a session clears them, so Send never finds it over here.

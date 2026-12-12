@@ -1,7 +1,7 @@
 # Agent guide
 
 link-cs implements rewrite-bridge's passthrough link protocol for .NET and Unity mod developers.
-It supplies host and guest roles for protocol v1, contract revision 8, alongside the Rust, Java and C implementations.
+It supplies host and guest roles for protocol v1, contract revision 9, alongside the Rust, Java and C implementations.
 
 ## Toolchain, build and CI
 
